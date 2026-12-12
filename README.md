@@ -1,22 +1,41 @@
-# Smart Agriculture Assistant — Backend API 🌱
+# Smart Agriculture Assistant — Backend
 
-The Backend **API** is the central communication layer of Smart Agriculture Assistant. It connects the mobile and web applications with the database and AI/ML services.
+REST API for the Smart Agriculture Assistant graduation project.
+Stack: Node.js 20, Express, Mongoose (MongoDB Atlas), Jest + Supertest, express-validator, Morgan.
 
-It handles application data, business logic, and the APIs required to support the project's core components and features.
+## Quick start
 
-### Responsibilities
+```bash
+nvm use                       # Node 20
+cp .env.example .env          # fill in MONGODB_URI and JWT_ACCESS_SECRET
+npm install
+npm run db:indexes            # create indexes once
+npm run seed                  # optional demo user: demo@example.com / Password123!
+npm run dev                   # http://localhost:3000/api/v1/health
+```
 
-- Manage database entities and relationships.
-- Implement authentication and authorization.
-- Develop and maintain **REST** APIs.
-- Handle agricultural profiles, crop selection, and cultivation plans.
-- Support features such as smart irrigation, farming calendar, and harvest tracking.
-- Integrate with AI/ML services for plant diagnosis.
-- Maintain consistent **API** responses and error handling.
-- Ensure reliable data flow between project components.
+With Docker instead: `docker compose up` (add `--profile local-db` for a local MongoDB).
 
-### Part of the Project
+## Scripts
 
-Smart Agriculture Assistant is a digital agricultural assistant that helps users make better farming decisions, from selecting suitable crops to planning cultivation and tracking plant growth and harvest.
+| Command              | What it does                                |
+| -------------------- | ------------------------------------------- |
+| `npm run dev`        | Start with auto-reload                      |
+| `npm run lint`       | ESLint                                      |
+| `npm run format`     | Prettier                                    |
+| `npm run docs:lint`  | Validate `docs/openapi.yaml`                |
 
----
+## Structure
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). API contract: [`docs/openapi.yaml`](docs/openapi.yaml).
+
+## Deploy (single VM)
+
+```bash
+docker compose -f docker-compose.staging.yml up -d --build   # port 3100, .env.staging
+docker compose -f docker-compose.prod.yml up -d --build      # port 3000, .env.production
+```
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
