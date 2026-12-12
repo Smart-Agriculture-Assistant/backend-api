@@ -9,8 +9,6 @@ Stack: Node.js 20, Express, Mongoose (MongoDB Atlas), Jest + Supertest, express-
 nvm use                       # Node 20
 cp .env.example .env          # fill in MONGODB_URI and JWT_ACCESS_SECRET
 npm install
-npm run db:indexes            # create indexes once
-npm run seed                  # optional demo user: demo@example.com / Password123!
 npm run dev                   # http://localhost:3000/api/v1/health
 ```
 
@@ -29,13 +27,3 @@ With Docker instead: `docker compose up` (add `--profile local-db` for a local M
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). API contract: [`docs/openapi.yaml`](docs/openapi.yaml).
 
-## Deploy (single VM)
-
-```bash
-docker compose -f docker-compose.staging.yml up -d --build   # port 3100, .env.staging
-docker compose -f docker-compose.prod.yml up -d --build      # port 3000, .env.production
-```
-
-## Contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md).
