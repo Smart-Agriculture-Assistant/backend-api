@@ -16,6 +16,7 @@ The API contract is maintained in [`openapi.yaml`](./openapi.yaml). Base path: `
 | ------- | ---------- | ----------- |
 | Health  | `/health`  | Done        |
 | Auth    | `/auth/*`  | Done        |
+| Profile | `/profile` | Done        |
 | Plants  | `/plants`  | Not started |
 | Disease | `/disease` | Not started |
 | Care    | `/care`    | Not started |

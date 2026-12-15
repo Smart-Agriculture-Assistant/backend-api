@@ -14,6 +14,8 @@ tags:
     description: Health endpoints
   - name: Auth
     description: Auth endpoints
+  - name: Profile
+    description: Profile endpoints
 paths:
   /health:
     get:
@@ -136,6 +138,64 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /profile:
+    get:
+      tags: [Profile]
+      summary: Get the current user's profile
+      operationId: getProfile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '401': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Profile]
+      summary: Update the current user's profile (send only the fields to change)
+      operationId: updateProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 100 }
+                governorate: { type: string, maxLength: 60 }
+                language: { type: string, enum: [ar, en] }
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Profile]
+      summary: Delete the account (requires the current password)
+      operationId: deleteAccount
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '204': { description: Account deleted }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearerAuth:
@@ -143,6 +203,15 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    Profile:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        governorate: { type: string, nullable: true }
+        language: { type: string, enum: [ar, en], nullable: true }
+        createdAt: { type: string, format: date-time }
     Tokens:
       type: object
       properties:
