@@ -10,7 +10,7 @@ import { errorHandler } from './common/middleware/errorHandler.js';
 const app = express();
 
 app.use(helmet());
-app.use(cors({ origin: env.corsOrigins.length > 0 ? env.corsOrigins : true }));
+app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan(env.isProduction ? 'combined' : 'dev'));
 
