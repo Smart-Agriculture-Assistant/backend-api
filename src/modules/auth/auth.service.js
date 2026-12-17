@@ -8,7 +8,7 @@ import { RefreshToken } from './refreshToken.model.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
-const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email });
+const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email, profile: user.profile });
 
 function signAccessToken(userId) {
   return jwt.sign({}, env.jwt.accessSecret, {
@@ -27,10 +27,10 @@ async function issueTokens(user) {
   return { accessToken: signAccessToken(user.id), refreshToken };
 }
 
-export async function register({ name, email, password }) {
+export async function register({ name, email, password, profile }) {
   if (await User.exists({ email })) throw new AppError(409, 'Email already registered');
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.create({ name, email, passwordHash });
+  const user = await User.create({ name, email, passwordHash, profile });
   return { user: publicUser(user), ...(await issueTokens(user)) };
 }
 
