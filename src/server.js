@@ -3,7 +3,7 @@ import { env } from './config/env.js';
 import { connectDb, disconnectDb } from './config/db.js';
 
 await connectDb();
-const PORT = process.env.PORT || 5000;
+const PORT = env.PORT || 5000;
 
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.info(`API listening on port ${env.port} (${env.nodeEnv})`);
