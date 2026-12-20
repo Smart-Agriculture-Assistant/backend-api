@@ -1,24 +1,49 @@
-import { asyncHandler } from '../../common/utils/asyncHandler.js';
-import * as authService from './auth.service.js';
+import * as service from './auth.service.js';
 
-export const register = asyncHandler(async (req, res) => {
-  res.status(201).json(await authService.register(req.body));
-});
+export const register = async (req, res) => {
+  const { name, email, password } = req.body;
+  res.status(201).json(await service.register({ name, email, password }));
+};
 
-export const login = asyncHandler(async (req, res) => {
-  res.json(await authService.login(req.body));
-});
+export const login = async (req, res) => {
+  res.json(await service.login({ email: req.body.email, password: req.body.password }));
+};
 
-export const refresh = asyncHandler(async (req, res) => {
-  res.json(await authService.refresh(req.body.refreshToken));
-});
+export const refresh = async (req, res) => {
+  res.json(await service.refresh(req.body.refreshToken));
+};
 
-export const logout = asyncHandler(async (req, res) => {
-  await authService.logout(req.body.refreshToken);
+export const logout = async (req, res) => {
+  await service.logout({ refreshToken: req.body?.refreshToken, userId: req.user?.id });
   res.status(204).end();
-});
+};
 
-export const changePassword = asyncHandler(async (req, res) => {
-  await authService.changePassword(req.user.id, req.body);
+export const changePassword = async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  await service.changePassword(req.user.id, { currentPassword, newPassword });
   res.status(204).end();
-});
+};
+
+export const requestOtp = async (req, res) => {
+  await service.requestOtp({ phone: req.body.phone, lang: req.lang });
+  res.status(204).end();
+};
+
+export const verifyOtp = async (req, res) => {
+  res.json(await service.verifyOtp({ phone: req.body.phone, code: req.body.code }));
+};
+
+export const google = async (req, res) => {
+  res.json(await service.loginWithGoogle({ idToken: req.body.idToken }));
+};
+
+export const guest = async (_req, res) => {
+  res.status(201).json(await service.createGuest());
+};
+
+export const upgradeGuest = async (req, res) => {
+  const { email, password, name, phone, code, idToken } = req.body;
+  res.json(
+    await service.upgradeGuest(req.user.id, { email, password, name, phone, code, idToken }),
+  );
+};

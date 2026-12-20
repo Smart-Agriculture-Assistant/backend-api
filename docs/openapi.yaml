@@ -1,28 +1,44 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: Smart Agriculture Assistant API
-  version: 0.1.0
-  description: >
-    Source of truth for the backend API. Update this file in the same PR as any
-    route change. Only implemented endpoints are listed here; extend it as each
-    module is built.
+  version: 1.1.0
+  description:
+    'Source of truth for the implemented endpoints. Update this file in the same change as
+    any route. Planned endpoints are described in docs/API_Documentation.md and answer 501 not_implemented
+    until built. Every error has the shape { error: { code, message, details } }; message is in the language
+    of Accept-Language (Arabic by default).'
 servers:
   - url: http://localhost:3000/api/v1
     description: Local
+  - url: https://backend-api-qu53.onrender.com/api/v1
+    description: Render
 tags:
   - name: Health
-    description: Health endpoints
+    description: Is the service up
   - name: Auth
-    description: Auth endpoints
+    description: Email, phone OTP, Google, guest, tokens
   - name: Profile
-    description: Profile endpoints
+    description: The signed-in user. Also available under /me
+  - name: Plants
+    description: The plant catalog
+  - name: Places
+    description: Where the user grows plants (balcony, roof, garden, field)
+  - name: My plants
+    description: The user's own plants
+  - name: Care
+    description: Today's care list and task actions
+security:
+  - bearerAuth: []
 paths:
   /health:
     get:
-      tags: [Health]
+      tags:
+        - Health
       summary: Service health
       operationId: getHealth
       security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       responses:
         '200':
           description: Service is running
@@ -31,226 +47,2438 @@ paths:
               schema:
                 type: object
                 properties:
-                  status: { type: string, example: ok }
-                  uptime: { type: integer, description: Seconds }
-                  db: { type: string, enum: [up, down] }
+                  status:
+                    type: string
+                    example: ok
+                  uptime:
+                    type: integer
+                    description: Seconds
+                  db:
+                    type: string
+                    enum:
+                      - up
+                      - down
   /auth/register:
     post:
-      tags: [Auth]
-      summary: Create an account
+      tags:
+        - Auth
+      summary: Create an account with email and password
       operationId: register
+      description:
+        'Creates the account and signs it in. Rate limited together with login: 10 tries per
+        15 minutes per client.'
       security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [name, email, password]
-              properties:
-                name: { type: string, maxLength: 100 }
-                email: { type: string, format: email }
-                password: { type: string, minLength: 8, maxLength: 72 }
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Sara
+              email: sara@example.com
+              password: password123
       responses:
         '201':
           description: Account created
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
-        '409': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+              schema:
+                $ref: '#/components/schemas/AuthResult'
+              example:
+                user:
+                  id: 665f1c2ab3c4d5e6f7a8b9c0
+                  name: Sara
+                  email: sara@example.com
+                  phone: null
+                  isGuest: false
+                  avatarUrl: null
+                  role: user
+                  governorate: giza
+                  city: giza
+                  language: ar
+                  userType: home
+                  lat: null
+                  lng: null
+                  createdAt: '2026-12-18T08:00:00.000Z'
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: email_taken
+                  message: Email already registered
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /auth/login:
     post:
-      tags: [Auth]
-      summary: Log in
+      tags:
+        - Auth
+      summary: Sign in with email and password
       operationId: login
+      description:
+        A wrong password and an unknown email give the same answer. Accounts created with phone,
+        Google or as a guest have no password and cannot use this.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [email, password]
-              properties:
-                email: { type: string, format: email }
-                password: { type: string }
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: sara@example.com
+              password: password123
       responses:
         '200':
-          description: Logged in
+          description: Signed in
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
-        '401': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
-  /auth/refresh:
+              schema:
+                $ref: '#/components/schemas/AuthResult'
+              example:
+                user:
+                  id: 665f1c2ab3c4d5e6f7a8b9c0
+                  name: Sara
+                  email: sara@example.com
+                  phone: null
+                  isGuest: false
+                  avatarUrl: null
+                  role: user
+                  governorate: giza
+                  city: giza
+                  language: ar
+                  userType: home
+                  lat: null
+                  lng: null
+                  createdAt: '2026-12-18T08:00:00.000Z'
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+        '401':
+          description: Wrong email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_credentials
+                  message: Invalid email or password
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/otp/request:
     post:
-      tags: [Auth]
-      summary: Exchange a refresh token for a new token pair (rotation)
-      operationId: refreshTokens
+      tags:
+        - Auth
+      summary: Send a verification code by SMS
+      operationId: requestOtp
+      description:
+        Sends a 6 digit code valid for 5 minutes. One code per phone every 60 seconds. Egyptian
+        local numbers (01001234567) are accepted. Numbers listed in OTP_TEST_PHONES get no SMS and always
+        accept OTP_TEST_CODE.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RefreshRequest' }
+            schema:
+              $ref: '#/components/schemas/OtpRequest'
+            example:
+              phone: '+201001234567'
+      responses:
+        '204':
+          description: Code sent
+        '429':
+          $ref: '#/components/responses/RateLimited'
+          headers:
+            Retry-After:
+              description: Seconds until another code can be requested
+              schema:
+                type: integer
+        '503':
+          description: SMS provider not available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: provider_unavailable
+                  message: This sign-in method is not available right now
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/otp/verify:
+    post:
+      tags:
+        - Auth
+      summary: Sign in (or create the account) with the SMS code
+      operationId: verifyOtp
+      description: A code works once. After 5 wrong tries it is dead and a new one must be requested.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerify'
+            example:
+              phone: '+201001234567'
+              code: '123456'
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpAuthResult'
+              example:
+                user:
+                  id: 665f1c2ab3c4d5e6f7a8b9c0
+                  name: Sara
+                  email: sara@example.com
+                  phone: null
+                  isGuest: false
+                  avatarUrl: null
+                  role: user
+                  governorate: giza
+                  city: giza
+                  language: ar
+                  userType: home
+                  lat: null
+                  lng: null
+                  createdAt: '2026-12-18T08:00:00.000Z'
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+                isNewUser: true
+        '401':
+          description: Wrong or expired code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_otp
+                  message: The verification code is wrong or has expired
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/google:
+    post:
+      tags:
+        - Auth
+      summary: Sign in with Google
+      operationId: googleSignIn
+      description:
+        Send the ID token the Google sign-in SDK gives the app. If the verified Google email
+        belongs to an existing email account, Google is linked to it.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleRequest'
+            example:
+              idToken: eyJhbGciOiJSUzI1NiIs...
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpAuthResult'
+              example:
+                user:
+                  id: 665f1c2ab3c4d5e6f7a8b9c0
+                  name: Sara
+                  email: sara@example.com
+                  phone: null
+                  isGuest: false
+                  avatarUrl: null
+                  role: user
+                  governorate: giza
+                  city: giza
+                  language: ar
+                  userType: home
+                  lat: null
+                  lng: null
+                  createdAt: '2026-12-18T08:00:00.000Z'
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+                isNewUser: false
+        '401':
+          description: Token is not valid for this app
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_google_token
+                  message: Could not verify the Google sign-in
+                  details: []
+        '503':
+          description: Google sign-in not configured (GOOGLE_CLIENT_IDS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: provider_unavailable
+                  message: This sign-in method is not available right now
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/guest:
+    post:
+      tags:
+        - Auth
+      summary: Start as a guest
+      operationId: createGuest
+      description:
+        Creates an account with no email, phone or password. Everything the guest creates stays
+        when the guest is upgraded. 20 per hour per client.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: Guest created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResult'
+              example:
+                user:
+                  id: 665f1c2ab3c4d5e6f7a8b9c0
+                  name: null
+                  email: null
+                  phone: null
+                  isGuest: true
+                  avatarUrl: null
+                  role: user
+                  governorate: giza
+                  city: giza
+                  language: ar
+                  userType: home
+                  lat: null
+                  lng: null
+                  createdAt: '2026-12-18T08:00:00.000Z'
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/guest/upgrade:
+    post:
+      tags:
+        - Auth
+      summary: Turn the guest into a normal account
+      operationId: upgradeGuest
+      description:
+        'Send exactly one method: email + password (name optional), phone + code, or a Google
+        idToken. The user id does not change. All earlier refresh tokens are revoked; use the new tokens.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpgradeRequest'
+            example:
+              email: sara@example.com
+              password: password123
+              name: Sara
+      responses:
+        '200':
+          description: Upgraded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResult'
+              example:
+                user:
+                  id: 665f1c2ab3c4d5e6f7a8b9c0
+                  name: Sara
+                  email: sara@example.com
+                  phone: null
+                  isGuest: false
+                  avatarUrl: null
+                  role: user
+                  governorate: giza
+                  city: giza
+                  language: ar
+                  userType: home
+                  lat: null
+                  lng: null
+                  createdAt: '2026-12-18T08:00:00.000Z'
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+        '409':
+          description: Already used by another account, or not a guest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: email_taken
+                  message: Email already registered
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Get a new access token
+      operationId: refreshToken
+      description:
+        'Rotates the refresh token: the old one stops working at once. Call this when any request
+        answers 401.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+            example:
+              refreshToken: q3Wm0...
       responses:
         '200':
           description: New tokens
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Tokens' }
-        '401': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+              example:
+                accessToken: eyJhbGciOi...
+                refreshToken: q3Wm0...
+                tokenType: Bearer
+                expiresIn: 900
+        '401':
+          description: Unknown, used, revoked or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_refresh_token
+                  message: Invalid refresh token
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /auth/logout:
     post:
-      tags: [Auth]
-      summary: Revoke a refresh token
+      tags:
+        - Auth
+      summary: Sign out
       operationId: logout
+      description:
+        'With a refreshToken in the body: ends that session. With no body but a valid access
+        token: ends every session of the user. Always 204, so signing out twice is fine.'
       security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RefreshRequest' }
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+            example:
+              refreshToken: q3Wm0...
       responses:
-        '204': { description: Logged out }
-        '422': { $ref: '#/components/responses/Error' }
+        '204':
+          description: Signed out
   /auth/change-password:
     post:
-      tags: [Auth]
-      summary: Change password (revokes all refresh tokens)
+      tags:
+        - Auth
+      summary: Change the password
       operationId: changePassword
+      description:
+        Only for accounts that have a password. Every session is ended; sign in again with
+        the new password.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [currentPassword, newPassword]
-              properties:
-                currentPassword: { type: string }
-                newPassword: { type: string, minLength: 8, maxLength: 72 }
+              $ref: '#/components/schemas/ChangePasswordRequest'
+            example:
+              currentPassword: password123
+              newPassword: another-pass-1
       responses:
-        '204': { description: Password changed }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+        '204':
+          description: Changed
+        '400':
+          description: Current password is wrong, or the account has no password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: wrong_password
+                  message: Password is incorrect
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /profile:
     get:
-      tags: [Profile]
-      summary: Get the current user's profile
+      tags:
+        - Profile
+      summary: Get my profile
       operationId: getProfile
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       responses:
         '200':
-          description: Profile
+          description: The user
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Profile' }
-        '401': { $ref: '#/components/responses/Error' }
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9c0
+                name: Sara
+                email: sara@example.com
+                phone: null
+                isGuest: false
+                avatarUrl: null
+                role: user
+                governorate: giza
+                city: giza
+                language: ar
+                userType: home
+                lat: null
+                lng: null
+                createdAt: '2026-12-18T08:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     patch:
-      tags: [Profile]
-      summary: Update the current user's profile (send only the fields to change)
+      tags:
+        - Profile
+      summary: Update my profile
       operationId: updateProfile
+      description:
+        Send only the fields to change. null clears governorate, city, lat and lng (lat and
+        lng together). governorate and city are codes such as "giza" and choose the weather location.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                name: { type: string, maxLength: 100 }
-                governorate: { type: string, maxLength: 60 }
-                language: { type: string, enum: [ar, en] }
+              $ref: '#/components/schemas/UpdateProfileRequest'
+            example:
+              governorate: giza
+              language: ar
+              userType: home
       responses:
         '200':
-          description: Updated profile
+          description: The updated user
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Profile' }
-        '401': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9c0
+                name: Sara
+                email: sara@example.com
+                phone: null
+                isGuest: false
+                avatarUrl: null
+                role: user
+                governorate: giza
+                city: giza
+                language: ar
+                userType: home
+                lat: null
+                lng: null
+                createdAt: '2026-12-18T08:00:00.000Z'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     delete:
-      tags: [Profile]
-      summary: Delete the account (requires the current password)
+      tags:
+        - Profile
+      summary: Delete my account
       operationId: deleteAccount
+      description:
+        'Deletes the user and all their data: places, plants, tasks, care logs and sessions.
+        Email accounts must send their password; guest, phone and Google accounts send no body.'
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+            example:
+              password: password123
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: Wrong password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: wrong_password
+                  message: Password is incorrect
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /profile/reminders:
+    get:
+      tags:
+        - Profile
+      summary: Get reminder settings
+      operationId: getReminders
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminders'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+        - Profile
+      summary: Replace reminder settings
+      operationId: putReminders
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [password]
-              properties:
-                password: { type: string }
+              $ref: '#/components/schemas/Reminders'
+            example:
+              enabled: true
+              time: 08:30
+              water: true
+              tasks: true
+              seasonTips: false
       responses:
-        '204': { description: Account deleted }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminders'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me:
+    get:
+      tags:
+        - Profile
+      summary: Get my profile (alias of /profile)
+      operationId: getProfileMe
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9c0
+                name: Sara
+                email: sara@example.com
+                phone: null
+                isGuest: false
+                avatarUrl: null
+                role: user
+                governorate: giza
+                city: giza
+                language: ar
+                userType: home
+                lat: null
+                lng: null
+                createdAt: '2026-12-18T08:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags:
+        - Profile
+      summary: Update my profile (alias of /profile)
+      operationId: updateProfileMe
+      description:
+        Send only the fields to change. null clears governorate, city, lat and lng (lat and
+        lng together). governorate and city are codes such as "giza" and choose the weather location.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+            example:
+              governorate: giza
+              language: ar
+              userType: home
+      responses:
+        '200':
+          description: The updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9c0
+                name: Sara
+                email: sara@example.com
+                phone: null
+                isGuest: false
+                avatarUrl: null
+                role: user
+                governorate: giza
+                city: giza
+                language: ar
+                userType: home
+                lat: null
+                lng: null
+                createdAt: '2026-12-18T08:00:00.000Z'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      tags:
+        - Profile
+      summary: Delete my account (alias of /profile)
+      operationId: deleteAccountMe
+      description:
+        'Deletes the user and all their data: places, plants, tasks, care logs and sessions.
+        Email accounts must send their password; guest, phone and Google accounts send no body.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+            example:
+              password: password123
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: Wrong password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: wrong_password
+                  message: Password is incorrect
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/reminders:
+    get:
+      tags:
+        - Profile
+      summary: Get reminder settings (alias of /profile)
+      operationId: getRemindersMe
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminders'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+        - Profile
+      summary: Replace reminder settings (alias of /profile)
+      operationId: putRemindersMe
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reminders'
+            example:
+              enabled: true
+              time: 08:30
+              water: true
+              tasks: true
+              seasonTips: false
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminders'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /plants:
+    get:
+      tags:
+        - Plants
+      summary: List the plant catalog
+      operationId: listPlants
+      description: Only active plants. Names are in the language of Accept-Language.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: difficulty
+          in: query
+          schema:
+            type: string
+            enum:
+              - easy
+              - medium
+              - hard
+        - name: search
+          in: query
+          description: Part of the code or of the Arabic or English name
+          schema:
+            type: string
+            maxLength: 60
+      responses:
+        '200':
+          description: A page of plants
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Plant'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+              example:
+                data:
+                  - id: 665f1c2ab3c4d5e6f7a8b9d1
+                    code: basil
+                    name: ريحان
+                    difficulty: easy
+                    wateringIntervalDays: 2
+                    sunHoursMin: 6
+                    harvestDays: 45
+                    bestMonths:
+                      - 3
+                      - 4
+                      - 5
+                      - 6
+                      - 7
+                    minPotSize: small
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 4
+                  totalPages: 1
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /plants/{id}:
+    get:
+      tags:
+        - Plants
+      summary: Get one catalog plant
+      operationId: getPlant
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The plant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plant'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9d1
+                code: basil
+                name: ريحان
+                difficulty: easy
+                wateringIntervalDays: 2
+                sunHoursMin: 6
+                harvestDays: 45
+                bestMonths:
+                  - 3
+                  - 4
+                  - 5
+                  - 6
+                  - 7
+                minPotSize: small
+        '404':
+          description: Unknown, inactive or malformed id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: plant_not_found
+                  message: النبتة غير موجودة
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /places:
+    get:
+      tags:
+        - Places
+      summary: List my places
+      operationId: listPlaces
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: My places, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Place'
+              example:
+                data:
+                  - id: 665f1c2ab3c4d5e6f7a8b901
+                    kind: balcony
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Places
+      summary: Add a place
+      operationId: createPlace
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlaceRequest'
+            example:
+              kind: balcony
+      responses:
+        '201':
+          description: The place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b901
+                kind: balcony
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /user-plants:
+    get:
+      tags:
+        - My plants
+      summary: List my plants
+      operationId: listUserPlants
+      description: Oldest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of my plants
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserPlant'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+              example:
+                data:
+                  - id: 665f1c2ab3c4d5e6f7a8b9e1
+                    plant:
+                      id: 665f1c2ab3c4d5e6f7a8b9d1
+                      code: basil
+                      name: ريحان
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    nickname: null
+                    potSize: medium
+                    startedAs: seedling
+                    stage: seedling
+                    plantingDate: '2026-12-18'
+                    addedOn: '2026-12-18'
+                    lastWateredOn: null
+                    photoUrl: null
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  totalPages: 1
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - My plants
+      summary: Add a plant
+      operationId: createUserPlant
+      description:
+        The first stage is growing when startedAs is grown, otherwise seedling. plantingDate
+        defaults to today (Africa/Cairo) and cannot be in the future. No care plan is returned; tasks
+        come from GET /care/today.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserPlantRequest'
+            example:
+              plantId: 665f1c2ab3c4d5e6f7a8b9d1
+              placeId: 665f1c2ab3c4d5e6f7a8b901
+              potSize: medium
+              startedAs: seedling
+              nickname: null
+              plantingDate: '2026-12-18'
+      responses:
+        '201':
+          description: The plant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPlant'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9e1
+                plant:
+                  id: 665f1c2ab3c4d5e6f7a8b9d1
+                  code: basil
+                  name: ريحان
+                placeId: 665f1c2ab3c4d5e6f7a8b901
+                nickname: null
+                potSize: medium
+                startedAs: seedling
+                stage: seedling
+                plantingDate: '2026-12-18'
+                addedOn: '2026-12-18'
+                lastWateredOn: null
+                photoUrl: null
+        '404':
+          description: Unknown plant, or a place that is not mine
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: place_not_found
+                  message: المكان غير موجود
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /user-plants/{id}:
+    get:
+      tags:
+        - My plants
+      summary: Get one of my plants
+      operationId: getUserPlant
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The plant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPlant'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9e1
+                plant:
+                  id: 665f1c2ab3c4d5e6f7a8b9d1
+                  code: basil
+                  name: ريحان
+                placeId: 665f1c2ab3c4d5e6f7a8b901
+                nickname: null
+                potSize: medium
+                startedAs: seedling
+                stage: seedling
+                plantingDate: '2026-12-18'
+                addedOn: '2026-12-18'
+                lastWateredOn: null
+                photoUrl: null
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: user_plant_not_found
+                  message: هذه النبتة غير موجودة في حديقتك
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags:
+        - My plants
+      summary: Change one of my plants
+      operationId: updateUserPlant
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserPlantRequest'
+            example:
+              nickname: Bushy
+              stage: flowering
+      responses:
+        '200':
+          description: The plant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPlant'
+              example:
+                id: 665f1c2ab3c4d5e6f7a8b9e1
+                plant:
+                  id: 665f1c2ab3c4d5e6f7a8b9d1
+                  code: basil
+                  name: ريحان
+                placeId: 665f1c2ab3c4d5e6f7a8b901
+                nickname: null
+                potSize: medium
+                startedAs: seedling
+                stage: seedling
+                plantingDate: '2026-12-18'
+                addedOn: '2026-12-18'
+                lastWateredOn: null
+                photoUrl: null
+        '404':
+          description: Plant or place not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: user_plant_not_found
+                  message: هذه النبتة غير موجودة في حديقتك
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      tags:
+        - My plants
+      summary: Remove one of my plants
+      operationId: deleteUserPlant
+      description: Also deletes its tasks and care logs.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: user_plant_not_found
+                  message: هذه النبتة غير موجودة في حديقتك
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /care/today:
+    get:
+      tags:
+        - Care
+      summary: Today's care
+      operationId: getCareToday
+      description:
+        'Calculated when asked, from the plants, the weather and what was done. Only tasks
+        due today and still open. Today is the date in Africa/Cairo. If the weather service fails, weather
+        is null and the list is calculated without it. Rules: docs/CARE_RULES.md.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Today's list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareToday'
+              example:
+                date: '2026-12-20'
+                weather:
+                  maxC: 20.1
+                  rainMm: 0
+                tasks:
+                  - id: 665f1c2ab3c4d5e6f7a8b9a1
+                    userPlantId: 665f1c2ab3c4d5e6f7a8b9e1
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    type: water
+                    reason: schedule
+                    amountCups: 1
+                    bestTime: any
+                    optional: false
+                    snoozedUntil: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /care-tasks/{id}:
+    patch:
+      tags:
+        - Care
+      summary: Postpone a task (snooze)
+      operationId: snoozeTask
+      description:
+        '"Later today". The task stays in today''s list with snoozedUntil set. The time must
+        be later today (Cairo date). null clears it.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnoozeRequest'
+            example:
+              snoozedUntil: '2026-12-20T15:00:00+02:00'
+      responses:
+        '200':
+          description: The new list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareToday'
+              example:
+                date: '2026-12-20'
+                weather:
+                  maxC: 20.1
+                  rainMm: 0
+                tasks:
+                  - id: 665f1c2ab3c4d5e6f7a8b9a1
+                    userPlantId: 665f1c2ab3c4d5e6f7a8b9e1
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    type: water
+                    reason: schedule
+                    amountCups: 1
+                    bestTime: any
+                    optional: false
+                    snoozedUntil: null
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_found
+                  message: المهمة غير موجودة
+                  details: []
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /care-tasks/{id}/complete:
+    post:
+      tags:
+        - Care
+      summary: Mark a task done
+      operationId: completeTask
+      description:
+        'Sets lastWateredOn to today and clears noWaterBefore. A double tap is safe: 200 and
+        no second log.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The new list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareToday'
+              example:
+                date: '2026-12-20'
+                weather:
+                  maxC: 20.1
+                  rainMm: 0
+                tasks:
+                  - id: 665f1c2ab3c4d5e6f7a8b9a1
+                    userPlantId: 665f1c2ab3c4d5e6f7a8b9e1
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    type: water
+                    reason: schedule
+                    amountCups: 1
+                    bestTime: any
+                    optional: false
+                    snoozedUntil: null
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_found
+                  message: المهمة غير موجودة
+                  details: []
+        '409':
+          description: Not due today and not done today
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_due
+                  message: هذه المهمة ليست مستحقة اليوم
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /care-tasks/{id}/undo:
+    post:
+      tags:
+        - Care
+      summary: Undo "done"
+      operationId: undoTask
+      description: Same day only. Puts the old values back and deletes that care log.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The new list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareToday'
+              example:
+                date: '2026-12-20'
+                weather:
+                  maxC: 20.1
+                  rainMm: 0
+                tasks:
+                  - id: 665f1c2ab3c4d5e6f7a8b9a1
+                    userPlantId: 665f1c2ab3c4d5e6f7a8b9e1
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    type: water
+                    reason: schedule
+                    amountCups: 1
+                    bestTime: any
+                    optional: false
+                    snoozedUntil: null
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_found
+                  message: المهمة غير موجودة
+                  details: []
+        '409':
+          description: Nothing was done today
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: nothing_to_undo
+                  message: لا يوجد ما يمكن التراجع عنه
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /care-tasks/{id}/skip:
+    post:
+      tags:
+        - Care
+      summary: Skip an optional task
+      operationId: skipTask
+      description:
+        Only tasks with optional = true. Watering is never optional, so today this always answers
+        409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The new list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareToday'
+              example:
+                date: '2026-12-20'
+                weather:
+                  maxC: 20.1
+                  rainMm: 0
+                tasks:
+                  - id: 665f1c2ab3c4d5e6f7a8b9a1
+                    userPlantId: 665f1c2ab3c4d5e6f7a8b9e1
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    type: water
+                    reason: schedule
+                    amountCups: 1
+                    bestTime: any
+                    optional: false
+                    snoozedUntil: null
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_found
+                  message: المهمة غير موجودة
+                  details: []
+        '409':
+          description: The task is not optional
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_skippable
+                  message: لا يمكن تخطي هذه المهمة
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /care-tasks/{id}/soil-wet:
+    post:
+      tags:
+        - Care
+      summary: '"The soil is still wet"'
+      operationId: soilWet
+      description:
+        Adds 1 to the plant's wet taps (at most 4, each makes the interval longer) and moves
+        the next watering to tomorrow. Repeating it the same day changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The new list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareToday'
+              example:
+                date: '2026-12-20'
+                weather:
+                  maxC: 20.1
+                  rainMm: 0
+                tasks:
+                  - id: 665f1c2ab3c4d5e6f7a8b9a1
+                    userPlantId: 665f1c2ab3c4d5e6f7a8b9e1
+                    placeId: 665f1c2ab3c4d5e6f7a8b901
+                    type: water
+                    reason: schedule
+                    amountCups: 1
+                    bestTime: any
+                    optional: false
+                    snoozedUntil: null
+        '404':
+          description: Not mine, or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: task_not_found
+                  message: المهمة غير موجودة
+                  details: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description:
+        ar or en. Error messages and catalog names come back in this language. Arabic when
+        missing or unsupported.
+      schema:
+        type: string
+        enum:
+          - ar
+          - en
+        default: ar
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-f0-9]{24}$
+        example: 665f1c2ab3c4d5e6f7a8b9e1
+  responses:
+    Unauthorized:
+      description: Missing, wrong or expired access token. Refresh it, or sign in again.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: unauthorized
+              message: يجب تسجيل الدخول أولًا
+              details: []
+    ValidationFailed:
+      description: A field is wrong. details lists each one with a code and a message.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: validation_failed
+              message: Some of the data is invalid
+              details:
+                - field: email
+                  code: email_invalid
+                  message: A valid email is required
+    RateLimited:
+      description: Too many requests from this client
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: rate_limited
+              message: Too many requests, try again later
+              details: []
   schemas:
-    Profile:
-      type: object
-      properties:
-        id: { type: string }
-        name: { type: string }
-        email: { type: string, format: email }
-        governorate: { type: string, nullable: true }
-        language: { type: string, enum: [ar, en], nullable: true }
-        createdAt: { type: string, format: date-time }
-    Tokens:
-      type: object
-      properties:
-        accessToken: { type: string }
-        refreshToken: { type: string }
-    RefreshRequest:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken: { type: string }
-    User:
-      type: object
-      properties:
-        id: { type: string }
-        name: { type: string }
-        email: { type: string, format: email }
-    AuthResponse:
-      allOf:
-        - $ref: '#/components/schemas/Tokens'
-        - type: object
-          properties:
-            user: { $ref: '#/components/schemas/User' }
     Error:
       type: object
+      required:
+        - error
       properties:
         error:
           type: object
+          required:
+            - code
+            - message
+            - details
           properties:
-            message: { type: string }
+            code:
+              type: string
+              enum:
+                - unauthorized
+                - forbidden
+                - invalid_credentials
+                - email_taken
+                - phone_taken
+                - google_taken
+                - invalid_refresh_token
+                - wrong_password
+                - no_password_set
+                - invalid_otp
+                - invalid_google_token
+                - provider_unavailable
+                - not_a_guest
+                - validation_failed
+                - rate_limited
+                - route_not_found
+                - invalid_json
+                - payload_too_large
+                - already_exists
+                - bad_request
+                - internal_error
+                - not_implemented
+                - plant_not_found
+                - place_not_found
+                - user_plant_not_found
+                - task_not_found
+                - task_not_due
+                - nothing_to_undo
+                - task_not_skippable
+              description: Stable. Check this in the app, not the message.
+            message:
+              type: string
+              description:
+                In the language of Accept-Language (Arabic by default). Safe to show to the
+                user.
             details:
               type: array
               items:
-                type: object
-                properties:
-                  field: { type: string }
-                  message: { type: string }
-  responses:
-    Error:
-      description: Error
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+                $ref: '#/components/schemas/ErrorDetail'
+              description: Empty except for validation_failed.
+    ErrorDetail:
+      type: object
+      required:
+        - field
+        - code
+        - message
+      properties:
+        field:
+          type: string
+          example: email
+        code:
+          type: string
+          enum:
+            - field_required
+            - field_invalid
+            - email_invalid
+            - password_length
+            - password_same_as_current
+            - phone_invalid
+            - otp_format
+            - name_length
+            - nickname_length
+            - text_length
+            - language_invalid
+            - user_type_invalid
+            - enum_invalid
+            - id_invalid
+            - date_invalid
+            - date_in_future
+            - lat_invalid
+            - lng_invalid
+            - coordinates_pair
+            - page_invalid
+            - limit_invalid
+            - no_fields
+            - snooze_invalid
+            - time_invalid
+            - boolean_invalid
+            - auth_method_required
+        message:
+          type: string
+    User:
+      type: object
+      required:
+        - id
+        - isGuest
+        - role
+        - createdAt
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        name:
+          type:
+            - string
+            - 'null'
+        email:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        isGuest:
+          type: boolean
+        avatarUrl:
+          type:
+            - string
+            - 'null'
+        role:
+          type: string
+          enum:
+            - user
+            - admin
+        governorate:
+          type:
+            - string
+            - 'null'
+          description: Code such as "giza". Chooses the weather location.
+        city:
+          type:
+            - string
+            - 'null'
+        language:
+          type:
+            - string
+            - 'null'
+          enum:
+            - ar
+            - en
+            - null
+        userType:
+          type:
+            - string
+            - 'null'
+          enum:
+            - home
+            - farm
+            - null
+        lat:
+          type:
+            - number
+            - 'null'
+        lng:
+          type:
+            - number
+            - 'null'
+        createdAt:
+          type: string
+          format: date-time
+    TokenPair:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: integer
+          description: Seconds the access token is valid (900 by default).
+          example: 900
+    AuthResult:
+      allOf:
+        - $ref: '#/components/schemas/TokenPair'
+        - type: object
+          required:
+            - user
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+    OtpAuthResult:
+      allOf:
+        - $ref: '#/components/schemas/AuthResult'
+        - type: object
+          required:
+            - isNewUser
+          properties:
+            isNewUser:
+              type: boolean
+              description: True when this call created the account (show onboarding).
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: 8 to 72 characters, and at most 72 bytes (Arabic letters are 2 bytes each).
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    OtpRequest:
+      type: object
+      required:
+        - phone
+      properties:
+        phone:
+          type: string
+          example: '+201001234567'
+          description: International format. 01001234567 and 0100 123 4567 are converted to +201001234567.
+    OtpVerify:
+      type: object
+      required:
+        - phone
+        - code
+      properties:
+        phone:
+          type: string
+          example: '+201001234567'
+          description: International format. 01001234567 and 0100 123 4567 are converted to +201001234567.
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+          example: '123456'
+    GoogleRequest:
+      type: object
+      required:
+        - idToken
+      properties:
+        idToken:
+          type: string
+    UpgradeRequest:
+      type: object
+      description: 'Exactly one method: email + password, phone + code, or idToken.'
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: 8 to 72 characters, and at most 72 bytes (Arabic letters are 2 bytes each).
+        name:
+          type: string
+          maxLength: 100
+        phone:
+          type: string
+          example: '+201001234567'
+          description: International format. 01001234567 and 0100 123 4567 are converted to +201001234567.
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+        idToken:
+          type: string
+    RefreshRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description:
+            Must differ from the current password. 8 to 72 characters, and at most 72 bytes
+            (Arabic letters are 2 bytes each).
+    UpdateProfileRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        governorate:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 60
+        city:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 60
+        language:
+          type: string
+          enum:
+            - ar
+            - en
+        userType:
+          type: string
+          enum:
+            - home
+            - farm
+        lat:
+          type:
+            - number
+            - 'null'
+          minimum: -90
+          maximum: 90
+        lng:
+          type:
+            - number
+            - 'null'
+          minimum: -180
+          maximum: 180
+    DeleteAccountRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          description: Required for accounts that have a password.
+    Reminders:
+      type: object
+      required:
+        - enabled
+        - time
+        - water
+        - tasks
+        - seasonTips
+      properties:
+        enabled:
+          type: boolean
+        time:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          example: 08:30
+        water:
+          type: boolean
+        tasks:
+          type: boolean
+        seasonTips:
+          type: boolean
+    PageMeta:
+      type: object
+      required:
+        - page
+        - limit
+        - total
+        - totalPages
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+    Plant:
+      type: object
+      required:
+        - id
+        - code
+        - name
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        code:
+          type: string
+          enum:
+            - basil
+            - mint
+            - tomato
+            - pepper
+          description: The app has drawings for these only.
+        name:
+          type: string
+          description: In the language of Accept-Language.
+        difficulty:
+          type: string
+          enum:
+            - easy
+            - medium
+            - hard
+        wateringIntervalDays:
+          type: integer
+        sunHoursMin:
+          type: number
+        harvestDays:
+          type: integer
+        bestMonths:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 12
+        minPotSize:
+          type: string
+          enum:
+            - small
+            - medium
+            - large
+    Place:
+      type: object
+      required:
+        - id
+        - kind
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        kind:
+          type: string
+          enum:
+            - balcony
+            - roof
+            - garden
+            - field
+    CreatePlaceRequest:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - balcony
+            - roof
+            - garden
+            - field
+    UserPlant:
+      type: object
+      required:
+        - id
+        - plant
+        - placeId
+        - potSize
+        - startedAs
+        - stage
+        - plantingDate
+        - addedOn
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        plant:
+          type: object
+          required:
+            - id
+            - code
+          properties:
+            id:
+              type: string
+              pattern: ^[a-f0-9]{24}$
+              example: 665f1c2ab3c4d5e6f7a8b9e1
+            code:
+              type: string
+            name:
+              type: string
+        placeId:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        nickname:
+          type:
+            - string
+            - 'null'
+        potSize:
+          type: string
+          enum:
+            - small
+            - medium
+            - large
+        startedAs:
+          type: string
+          enum:
+            - seed
+            - seedling
+            - grown
+        stage:
+          type: string
+          enum:
+            - seedling
+            - growing
+            - flowering
+            - fruiting
+        plantingDate:
+          type: string
+          format: date
+          description: The day it was planted; can be earlier than addedOn. Calendar day in Africa/Cairo.
+          example: '2026-12-18'
+        addedOn:
+          type: string
+          format: date
+          description: The day it was added in the app. Calendar day in Africa/Cairo.
+          example: '2026-12-18'
+        lastWateredOn:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: Last watering. Calendar day in Africa/Cairo.
+          example: '2026-12-18'
+        photoUrl:
+          type:
+            - string
+            - 'null'
+          description: 'null: the app shows its own picture.'
+    CreateUserPlantRequest:
+      type: object
+      required:
+        - plantId
+        - placeId
+        - potSize
+        - startedAs
+      properties:
+        plantId:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        placeId:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        potSize:
+          type: string
+          enum:
+            - small
+            - medium
+            - large
+        startedAs:
+          type: string
+          enum:
+            - seed
+            - seedling
+            - grown
+        nickname:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 40
+        plantingDate:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: 'Default: today. Calendar day in Africa/Cairo.'
+          example: '2026-12-18'
+    UpdateUserPlantRequest:
+      type: object
+      minProperties: 1
+      properties:
+        nickname:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 40
+        placeId:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        potSize:
+          type: string
+          enum:
+            - small
+            - medium
+            - large
+        stage:
+          type: string
+          enum:
+            - seedling
+            - growing
+            - flowering
+            - fruiting
+        plantingDate:
+          type: string
+          format: date
+          description: Not in the future. Calendar day in Africa/Cairo.
+          example: '2026-12-18'
+    Weather:
+      type: object
+      required:
+        - maxC
+        - rainMm
+      properties:
+        maxC:
+          type: number
+          description: Today's highest temperature in Celsius
+        rainMm:
+          type: number
+    CareTask:
+      type: object
+      required:
+        - id
+        - userPlantId
+        - placeId
+        - type
+        - reason
+        - amountCups
+        - bestTime
+        - optional
+        - snoozedUntil
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+          description: Stays the same for a plant from day to day.
+        userPlantId:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        placeId:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+          example: 665f1c2ab3c4d5e6f7a8b9e1
+        type:
+          type: string
+          enum:
+            - water
+          description: 'Later: fertilize, prune, stake, repot, harvest, photo, treat, recheck.'
+        reason:
+          type: string
+          enum:
+            - schedule
+            - hot_day
+            - cold_day
+            - rain
+            - catch_up
+            - first_day
+        amountCups:
+          type: number
+          description: small 0.5, medium 1, large 2
+        bestTime:
+          type: string
+          enum:
+            - morning
+            - any
+        optional:
+          type: boolean
+          description: 'true: the app shows a skip button. Watering is always false.'
+        snoozedUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    CareToday:
+      type: object
+      required:
+        - date
+        - weather
+        - tasks
+      properties:
+        date:
+          type: string
+          format: date
+          description: Today. Calendar day in Africa/Cairo.
+          example: '2026-12-18'
+        weather:
+          oneOf:
+            - $ref: '#/components/schemas/Weather'
+            - type: 'null'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/CareTask'
+    SnoozeRequest:
+      type: object
+      required:
+        - snoozedUntil
+      properties:
+        snoozedUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: ISO date-time with an offset, later today. null clears the snooze.
+          example: '2026-12-20T15:00:00+02:00'
